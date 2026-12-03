@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 42 36% 94%;
+    --foreground: 160 19% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 160 19% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 160 19% 13%;
+    --primary: 165 46% 17%;
+    --primary-foreground: 42 36% 96%;
+    --secondary: 34 59% 64%;
+    --secondary-foreground: 160 19% 13%;
+    --muted: 40 24% 89%;
+    --muted-foreground: 160 10% 36%;
+    --accent: 190 47% 37%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 40 20% 84%;
+    --input: 40 20% 82%;
+    --ring: 165 46% 17%;
+    --radius: 0.875rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-cream text-ink font-sans antialiased selection:bg-sand/30 selection:text-forest;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading tracking-tight text-ink;
+  }
+}
+
+/* Leaflet map overrides for TripMe styling */
+.leaflet-container {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  background-color: #eae2d0;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 0.75rem;
+  box-shadow: 0 12px 32px -4px rgba(23, 63, 53, 0.14);
+  border: 1px solid rgba(23, 63, 53, 0.08);
+}
+
+.leaflet-popup-tip {
+  box-shadow: none;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(23, 63, 53, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(23, 63, 53, 0.32);
+}

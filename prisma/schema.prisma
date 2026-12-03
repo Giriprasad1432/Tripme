@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum TripRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum ExpenseCategory {
+  TRANSPORT
+  ACCOMMODATION
+  FOOD
+  ACTIVITIES
+  SHOPPING
+  OTHER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+model User {
+  id        String   @id
+  email     String   @unique
+  name      String?
+  avatar    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedTrips      Trip[]           @relation("TripOwner")
+  tripMemberships TripMember[]
+  expenses        Expense[]
+  savedPlaces     SavedPlace[]
+  aiConversations AIConversation[]
+  sentInvitations TripInvitation[] @relation("TripInviter")
+
+  @@index([email])
+}
+
+model Trip {
+  id               String   @id @default(cuid())
+  ownerId          String
+  title            String
+  startingLocation String?
+  destination      String
+  startDate        DateTime
+  endDate          DateTime
+  budget           Decimal  @default(0) @db.Decimal(12, 2)
+  currency         String   @default("INR")
+  travelers        Int      @default(1)
+  transportMode    String   @default("car")
+  description      String?  @db.Text
+  coverImage       String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  owner           User             @relation("TripOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members         TripMember[]
+  days            TripDay[]
+  destinations    Destination[]
+  expenses        Expense[]
+  aiConversations AIConversation[]
+  invitations     TripInvitation[]
+
+  @@index([ownerId])
+  @@index([startDate])
+}
+
+model TripMember {
+  id       String   @id @default(cuid())
+  tripId   String
+  userId   String
+  role     TripRole @default(VIEWER)
+  joinedAt DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, userId])
+  @@index([userId])
+  @@index([tripId])
+}
+
+model TripDay {
+  id        String   @id @default(cuid())
+  tripId    String
+  date      DateTime
+  dayNumber Int
+  title     String?
+  notes     String?  @db.Text
+
+  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@unique([tripId, dayNumber])
+  @@index([tripId])
+}
+
+model Destination {
+  id         String  @id @default(cuid())
+  tripId     String
+  name       String
+  address    String?
+  latitude   Float
+  longitude  Float
+  category   String  @default("attraction")
+  orderIndex Int     @default(0)
+  notes      String? @db.Text
+
+  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@index([tripId])
+  @@index([tripId, orderIndex])
+}
+
+model Activity {
+  id            String   @id @default(cuid())
+  dayId         String
+  destinationId String?
+  title         String
+  description   String?  @db.Text
+  type          String   @default("sightseeing")
+  startTime     String?
+  duration      Int?
+  estimatedCost Decimal  @default(0) @db.Decimal(10, 2)
+  orderIndex    Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  day         TripDay      @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+
+  @@index([dayId])
+  @@index([destinationId])
+}
+
+model Expense {
+  id          String          @id @default(cuid())
+  tripId      String
+  userId      String
+  category    ExpenseCategory @default(OTHER)
+  amount      Decimal         @db.Decimal(12, 2)
+  description String
+  spentAt     DateTime        @default(now())
+  createdAt   DateTime        @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+  @@index([userId])
+  @@index([category])
+}
+
+model SavedPlace {
+  id              String   @id @default(cuid())
+  userId          String
+  name            String
+  location        String
+  category        String
+  latitude        Float?
+  longitude       Float?
+  imageUrl        String?
+  description     String?  @db.Text
+  estimatedBudget Decimal? @db.Decimal(10, 2)
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name, location])
+  @@index([userId])
+}
+
+model AIConversation {
+  id        String   @id @default(cuid())
+  userId    String
+  tripId    String?
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trip     Trip?       @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  messages AIMessage[]
+
+  @@index([userId])
+  @@index([tripId])
+}
+
+model AIMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String
+  content        String   @db.Text
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+model TripInvitation {
+  id        String           @id @default(cuid())
+  tripId    String
+  inviterId String?
+  email     String
+  role      TripRole         @default(EDITOR)
+  status    InvitationStatus @default(PENDING)
+  token     String           @unique @default(cuid())
+  createdAt DateTime         @default(now())
+  expiresAt DateTime?
+
+  trip    Trip  @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  inviter User? @relation("TripInviter", fields: [inviterId], references: [id], onDelete: SetNull)
+
+  @@index([tripId])
+  @@index([email])
+}
