@@ -6,7 +6,8 @@ import { AI_TOOLS, executeAITool } from "@/lib/ai/tools";
 import { aiGeneratedPlanSchema } from "@/lib/validators/ai";
 import { searchPlacesExternal } from "@/lib/maps/geocoding";
 import { calculateRouteExternal } from "@/lib/maps/routing";
-import type { AIGeneratedPlan } from "@/types";
+
+type ValidatedPlan = z.infer<typeof aiGeneratedPlanSchema>;
 
 const orchestratorOutputSchema = z.discriminatedUnion("needsClarification", [
   z.object({
@@ -52,7 +53,7 @@ async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
   throw lastError;
 }
 
-async function verifyPlanGeography(plan: AIGeneratedPlan): Promise<AIGeneratedPlan> {
+async function verifyPlanGeography(plan: ValidatedPlan): Promise<ValidatedPlan> {
   const verifiedDestinations = [];
 
   for (const dest of plan.destinations.slice(0, 10)) {

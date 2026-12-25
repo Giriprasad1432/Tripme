@@ -101,6 +101,13 @@ export interface AIGeneratedPlan {
     priceRangePerNight: string;
     style: string;
   }[];
+  foodRecommendations?: {
+    name: string;
+    area: string;
+    specialty: string;
+    estimatedCostPerPerson?: string;
+  }[];
+  transportationSuggestions?: string[];
   travelTips: string[];
 }
 

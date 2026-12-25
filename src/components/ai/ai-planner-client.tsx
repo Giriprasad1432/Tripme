@@ -19,13 +19,20 @@ import {
   CheckCircle2,
   Hotel,
   Lightbulb,
+  Utensils,
+  Train,
+  Download,
+  Pencil,
+  Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils/money";
+import { planToMarkdown, triggerFileDownload } from "@/lib/utils/export-itinerary";
 import type { AIGeneratedPlan } from "@/types";
 
 interface ChatMessageItem {
@@ -64,6 +71,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [activePlan, setActivePlan] = useState<AIGeneratedPlan | null>(null);
+  const [isEditingPlan, setIsEditingPlan] = useState(false);
 
   const [promptInput, setPromptInput] = useState(initialPrompt || "");
   const [isPlanning, setIsPlanning] = useState(false);
@@ -92,6 +100,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
 
   function loadConversation(conv: ConversationSummary) {
     setConversationId(conv.id);
+    setIsEditingPlan(false);
     const mapped: ChatMessageItem[] = conv.messages
       .filter((m) => m.role === "user" || m.role === "assistant")
       .map((m) => ({
@@ -114,6 +123,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
 
     setError(null);
     setIsPlanning(true);
+    setIsEditingPlan(false);
     const optimisticMsg: ChatMessageItem = {
       id: `user-${Date.now()}`,
       role: "user",
@@ -189,7 +199,6 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
         setTransportMode(plan.transportMode);
       }
 
-      // Refresh history
       fetch("/api/ai/conversations")
         .then((r) => (r.ok ? r.json() : { conversations: [] }))
         .then((d) => setConversations(d.conversations ?? []))
@@ -205,6 +214,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
     if (!conversationId) return;
     setError(null);
     setIsPlanning(true);
+    setIsEditingPlan(false);
 
     try {
       const res = await fetch("/api/ai/regenerate", {
@@ -307,6 +317,40 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
     }
   }
 
+  function handleExportMarkdown() {
+    if (!activePlan) return;
+    const slug = activePlan.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    triggerFileDownload(
+      planToMarkdown(activePlan),
+      `${slug || "tripme-itinerary"}.md`,
+      "text/markdown;charset=utf-8"
+    );
+  }
+
+  function updateActivityInline(
+    dayNumber: number,
+    actIdx: number,
+    patch: { title?: string; startTime?: string; estimatedCost?: number }
+  ) {
+    if (!activePlan) return;
+    setActivePlan({
+      ...activePlan,
+      days: activePlan.days.map((day) =>
+        day.dayNumber !== dayNumber
+          ? day
+          : {
+              ...day,
+              activities: day.activities.map((act, idx) =>
+                idx === actIdx ? { ...act, ...patch } : act
+              ),
+            }
+      ),
+    });
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       {/* Header */}
@@ -321,7 +365,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
             Describe your trip naturally. TripMe verifies stops, computes road routes, and
-            calculates per-person budgets before you save.
+            calculates per-person budgets before you save or export.
           </p>
         </div>
 
@@ -332,7 +376,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
             onClick={() => setShowRequirements((prev) => !prev)}
           >
             <SlidersHorizontal className="h-4 w-4" />
-            Edit Requirements
+            Trip Preferences
           </Button>
           {conversationId && (
             <Button
@@ -342,6 +386,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
                 setConversationId(null);
                 setMessages([]);
                 setActivePlan(null);
+                setIsEditingPlan(false);
                 setError(null);
               }}
             >
@@ -357,7 +402,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Trip Requirements & Preferences</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1">
               <Label className="text-xs">Starting Location</Label>
               <Input
@@ -415,7 +460,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Transport Mode</Label>
+              <Label className="text-xs">Transportation Preference</Label>
               <Input
                 value={transportMode}
                 onChange={(e) => setTransportMode(e.target.value)}
@@ -423,11 +468,19 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Interests & Stay Style</Label>
+              <Label className="text-xs">Accommodation Preference</Label>
+              <Input
+                value={accommodationStyle}
+                onChange={(e) => setAccommodationStyle(e.target.value)}
+                placeholder="homestays, boutique resorts, hostels"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Travel Interests</Label>
               <Input
                 value={interests}
                 onChange={(e) => setInterests(e.target.value)}
-                placeholder="waterfalls, nature, homestays"
+                placeholder="waterfalls, nature, local food"
               />
             </div>
           </CardContent>
@@ -512,7 +565,7 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
 
                 {isPlanning && (
                   <div className="flex items-center gap-3 rounded-2xl border border-ocean/20 bg-ocean/5 p-4 text-sm text-ocean-700">
-                    <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                     <div>
                       <p className="font-medium">TripMe AI is planning your journey...</p>
                       <p className="text-xs text-ink-muted">
@@ -578,21 +631,32 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
                 Your AI itinerary preview appears here
               </h2>
               <p className="mt-2 max-w-md text-sm text-ink-muted">
-                Once TripMe AI finishes verifying coordinates and route durations, review
-                the day-by-day plan, budget breakdown, and save it to your trips.
+                Once TripMe AI finishes verifying coordinates and route durations, you can
+                edit activities inline, export as Markdown, or save directly to your
+                trips.
               </p>
             </Card>
           ) : (
             <Card className="overflow-hidden">
               <CardHeader className="border-b border-forest/10 bg-forest text-white">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div>
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                  <div className="flex-1">
                     <Badge className="mb-2 bg-sand text-ink">
-                      Ready to Review & Save
+                      {isEditingPlan ? "Editing Draft" : "Ready to Review & Save"}
                     </Badge>
-                    <CardTitle className="text-2xl text-white">
-                      {activePlan.title}
-                    </CardTitle>
+                    {isEditingPlan ? (
+                      <Input
+                        value={activePlan.title}
+                        onChange={(e) =>
+                          setActivePlan({ ...activePlan, title: e.target.value })
+                        }
+                        className="mt-1 bg-white/95 font-heading text-lg font-bold text-ink"
+                      />
+                    ) : (
+                      <CardTitle className="text-2xl text-white">
+                        {activePlan.title}
+                      </CardTitle>
+                    )}
                     <p className="mt-1 text-xs text-cream/80">
                       {activePlan.startingLocation} → {activePlan.destination} •{" "}
                       {activePlan.startDate} to {activePlan.endDate}
@@ -600,6 +664,33 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                      onClick={() => setIsEditingPlan((p) => !p)}
+                    >
+                      {isEditingPlan ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          Done Editing
+                        </>
+                      ) : (
+                        <>
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                      onClick={handleExportMarkdown}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Export
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -628,9 +719,19 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
               </CardHeader>
 
               <CardContent className="space-y-6 p-6">
-                <p className="text-sm leading-relaxed text-ink-muted">
-                  {activePlan.overview}
-                </p>
+                {isEditingPlan ? (
+                  <Textarea
+                    value={activePlan.overview}
+                    onChange={(e) =>
+                      setActivePlan({ ...activePlan, overview: e.target.value })
+                    }
+                    className="text-sm"
+                  />
+                ) : (
+                  <p className="text-sm leading-relaxed text-ink-muted">
+                    {activePlan.overview}
+                  </p>
+                )}
 
                 {/* Key Stats */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -707,18 +808,55 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
                       <div className="mt-3 space-y-2">
                         {day.activities.map((act, idx) => (
                           <div
-                            key={`${act.title}-${idx}`}
+                            key={`${day.dayNumber}-${idx}`}
                             className="flex items-start justify-between gap-3 rounded-lg bg-white p-2.5 text-xs"
                           >
-                            <div>
-                              <p className="font-semibold text-ink">
-                                {act.startTime} • {act.title}
-                              </p>
-                              <p className="mt-0.5 text-ink-muted">{act.description}</p>
-                            </div>
-                            <span className="shrink-0 font-medium text-forest">
-                              {formatCurrency(act.estimatedCost, activePlan.currency)}
-                            </span>
+                            {isEditingPlan ? (
+                              <div className="grid flex-1 gap-2 sm:grid-cols-3">
+                                <Input
+                                  value={act.startTime}
+                                  onChange={(e) =>
+                                    updateActivityInline(day.dayNumber, idx, {
+                                      startTime: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                                <Input
+                                  value={act.title}
+                                  onChange={(e) =>
+                                    updateActivityInline(day.dayNumber, idx, {
+                                      title: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 text-xs sm:col-span-2"
+                                />
+                              </div>
+                            ) : (
+                              <div>
+                                <p className="font-semibold text-ink">
+                                  {act.startTime} • {act.title}
+                                </p>
+                                <p className="mt-0.5 text-ink-muted">{act.description}</p>
+                              </div>
+                            )}
+                            {isEditingPlan ? (
+                              <Input
+                                type="number"
+                                min={0}
+                                value={act.estimatedCost}
+                                onChange={(e) =>
+                                  updateActivityInline(day.dayNumber, idx, {
+                                    estimatedCost: Number(e.target.value) || 0,
+                                  })
+                                }
+                                className="h-8 w-24 shrink-0 text-xs"
+                              />
+                            ) : (
+                              <span className="shrink-0 font-medium text-forest">
+                                {formatCurrency(act.estimatedCost, activePlan.currency)}
+                              </span>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -795,6 +933,47 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
                     </ul>
                   </div>
                 </div>
+
+                {/* Food & Transportation Recommendations */}
+                {(activePlan.foodRecommendations?.length ||
+                  activePlan.transportationSuggestions?.length) ? (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {activePlan.foodRecommendations &&
+                      activePlan.foodRecommendations.length > 0 && (
+                        <div className="rounded-xl border border-forest/10 p-4">
+                          <h4 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink">
+                            <Utensils className="h-4 w-4 text-sand-700" />
+                            Food Recommendations
+                          </h4>
+                          <ul className="mt-3 space-y-2 text-xs">
+                            {activePlan.foodRecommendations.map((f, idx) => (
+                              <li key={idx} className="rounded-lg bg-cream-50 p-2">
+                                <p className="font-semibold text-ink">{f.name}</p>
+                                <p className="text-ink-muted">
+                                  {f.area} • {f.specialty}
+                                </p>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                    {activePlan.transportationSuggestions &&
+                      activePlan.transportationSuggestions.length > 0 && (
+                        <div className="rounded-xl border border-forest/10 p-4">
+                          <h4 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink">
+                            <Train className="h-4 w-4 text-forest" />
+                            Transportation Suggestions
+                          </h4>
+                          <ul className="mt-3 list-disc space-y-1.5 pl-4 text-xs text-ink-muted">
+                            {activePlan.transportationSuggestions.map((t, idx) => (
+                              <li key={idx}>{t}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                  </div>
+                ) : null}
 
                 {activePlan.travelTips.length > 0 && (
                   <div className="rounded-xl bg-sand/15 p-4 text-xs">

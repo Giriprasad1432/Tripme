@@ -106,5 +106,17 @@ export const aiGeneratedPlanSchema = z.object({
       style: z.string(),
     })
   ),
+  foodRecommendations: z
+    .array(
+      z.object({
+        name: z.string(),
+        area: z.string(),
+        specialty: z.string(),
+        estimatedCostPerPerson: z.string().optional(),
+      })
+    )
+    .optional()
+    .default([]),
+  transportationSuggestions: z.array(z.string()).optional().default([]),
   travelTips: z.array(z.string()),
 });

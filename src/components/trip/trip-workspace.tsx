@@ -25,6 +25,8 @@ import {
   Loader2,
   ExternalLink,
   AlertCircle,
+  Download,
+  Save,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +51,7 @@ import {
 } from "@/components/collaboration/trip-travelers-panel";
 import { useTripWorkspaceStore } from "@/store/trip-workspace-store";
 import { formatCurrency } from "@/lib/utils/money";
+import { triggerFileDownload } from "@/lib/utils/export-itinerary";
 import { EXPLORE_DESTINATIONS } from "@/features/destinations/catalog";
 import type { PlaceCandidate, TripRole } from "@/types";
 
@@ -167,6 +170,10 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
   const [aiReply, setAiReply] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
+  // Day notes editor
+  const [dayNotesDraft, setDayNotesDraft] = useState("");
+  const [notesSavedBanner, setNotesSavedBanner] = useState(false);
+
   const { data, isLoading, error } = useQuery<TripDetailResponse>({
     queryKey: ["trip", tripId],
     queryFn: async () => {
@@ -181,6 +188,32 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
 
   const trip = data?.trip;
   const canEdit = trip?.userRole === "OWNER" || trip?.userRole === "EDITOR";
+  const currentDay = trip?.days.find((d) => d.id === selectedDayId) ?? trip?.days[0];
+
+  useEffect(() => {
+    setDayNotesDraft(currentDay?.notes ?? "");
+    setNotesSavedBanner(false);
+  }, [currentDay?.id, currentDay?.notes]);
+
+  const saveDayNotesMutation = useMutation({
+    mutationFn: async () => {
+      if (!currentDay) return;
+      const res = await fetch(`/api/trips/${tripId}/days`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dayId: currentDay.id,
+          notes: dayNotesDraft,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save day notes");
+      return res.json();
+    },
+    onSuccess: () => {
+      setNotesSavedBanner(true);
+      queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+    },
+  });
 
   // Select Day 1 automatically
   useEffect(() => {
@@ -500,8 +533,68 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
     );
   }
 
-  const currentDay = trip.days.find((d) => d.id === selectedDayId) ?? trip.days[0];
   const totalSpent = trip.expenses.reduce((s, e) => s + e.amount, 0);
+
+  function handleExportTripMarkdown() {
+    if (!trip) return;
+    const lines: string[] = [
+      `# ${trip.title}`,
+      "",
+      `**Route:** ${
+        trip.startingLocation
+          ? `${trip.startingLocation} → ${trip.destination}`
+          : trip.destination
+      }`,
+      `**Dates:** ${format(new Date(trip.startDate), "yyyy-MM-dd")} to ${format(
+        new Date(trip.endDate),
+        "yyyy-MM-dd"
+      )}`,
+      `**Travelers:** ${trip.travelers} • **Budget:** ${formatCurrency(
+        trip.budget,
+        trip.currency
+      )}`,
+      "",
+    ];
+    if (trip.description) {
+      lines.push("## Overview", trip.description, "");
+    }
+    if (trip.destinations.length > 0) {
+      lines.push(
+        "## Route Stops",
+        ...trip.destinations.map((d, idx) => `${idx + 1}. **${d.name}** (${d.category})`),
+        ""
+      );
+    }
+    lines.push("## Day-by-Day Itinerary");
+    for (const d of trip.days) {
+      lines.push(
+        "",
+        `### Day ${d.dayNumber}: ${d.title || `Day ${d.dayNumber}`} (${format(
+          new Date(d.date),
+          "yyyy-MM-dd"
+        )})`
+      );
+      if (d.notes) lines.push(`> ${d.notes}`);
+      for (const act of d.activities) {
+        lines.push(
+          `- ${act.startTime ? `**${act.startTime}** — ` : ""}**${
+            act.title
+          }** (${act.type}, est. ${formatCurrency(act.estimatedCost, trip.currency)})${
+            act.description ? `: ${act.description}` : ""
+          }`
+        );
+      }
+    }
+    const slug = trip.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    triggerFileDownload(
+      lines.join("\n"),
+      `${slug || "tripme-trip"}.md`,
+      "text/markdown;charset=utf-8"
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -536,6 +629,10 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={handleExportTripMarkdown}>
+            <Download className="h-3.5 w-3.5" />
+            Export
+          </Button>
           {canEdit && (
             <Button
               size="sm"
@@ -835,6 +932,41 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
                           ))}
                         </div>
                       )}
+
+                      {/* Day Notes */}
+                      <div className="space-y-1.5 border-t border-forest/10 pt-3">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs text-ink-muted">Day Notes</Label>
+                          {notesSavedBanner && (
+                            <span className="text-[11px] font-medium text-forest">
+                              Saved
+                            </span>
+                          )}
+                        </div>
+                        <Textarea
+                          value={dayNotesDraft}
+                          onChange={(e) => {
+                            setDayNotesDraft(e.target.value);
+                            setNotesSavedBanner(false);
+                          }}
+                          disabled={!canEdit}
+                          placeholder="Packing reminders, check-in timings, or route notes..."
+                          className="min-h-[64px] text-xs"
+                        />
+                        {canEdit && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => saveDayNotesMutation.mutate()}
+                            disabled={saveDayNotesMutation.isPending}
+                            className="h-7 px-2.5 text-xs"
+                          >
+                            <Save className="h-3 w-3" />
+                            {saveDayNotesMutation.isPending ? "Saving..." : "Save Notes"}
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </CardContent>
