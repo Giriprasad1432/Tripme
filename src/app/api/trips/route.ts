@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { eachDayOfInterval, format } from "date-fns";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireApiUser } from "@/lib/auth/session";
 import { createTripSchema } from "@/lib/validators/trip";
@@ -96,6 +97,9 @@ export async function POST(request: Request) {
           transportMode: data.transportMode,
           description: data.description ?? null,
           coverImage: data.coverImage ?? null,
+          ...(data.preferences
+            ? { preferences: data.preferences as Prisma.InputJsonValue }
+            : {}),
           members: {
             create: {
               userId: user.id,

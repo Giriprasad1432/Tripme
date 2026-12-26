@@ -64,6 +64,7 @@ export async function calculateRouteExternal(
             Accept: "application/json, application/geo+json",
           },
           body: JSON.stringify({ coordinates }),
+          signal: AbortSignal.timeout(12_000),
         }
       );
 
@@ -121,6 +122,7 @@ export async function calculateRouteExternal(
       "User-Agent": "TripMeTravelPlanner/1.0",
       Accept: "application/json",
     },
+    signal: AbortSignal.timeout(12_000),
   });
 
   if (!res.ok) {

@@ -275,6 +275,10 @@ export function AIPlannerClient({ initialPrompt }: { initialPrompt?: string }) {
           travelers: activePlan.travelers,
           transportMode: activePlan.transportMode,
           description: activePlan.overview,
+          preferences: {
+            interests: activePlan.interests,
+            ...(accommodationStyle ? { accommodationStyle } : {}),
+          },
           destinations: activePlan.destinations.map((d, i) => ({
             name: d.name,
             address: d.address,

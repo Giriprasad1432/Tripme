@@ -4,10 +4,16 @@ import { requireApiUser } from "@/lib/auth/session";
 import { aiChatRequestSchema } from "@/lib/validators/ai";
 import { isAIConfigured } from "@/lib/ai/providers";
 import { runTravelOrchestrator } from "@/lib/ai/orchestrator";
+import { checkRateLimit, createRateLimitResponse } from "@/lib/security/rate-limit";
 
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireApiUser();
   if (errorResponse || !user) return errorResponse!;
+
+  const limit = checkRateLimit(`ai:chat:${user.id}`, 20, 60_000);
+  if (!limit.allowed) {
+    return createRateLimitResponse(limit);
+  }
 
   if (!isAIConfigured()) {
     return NextResponse.json(

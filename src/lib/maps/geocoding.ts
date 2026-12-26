@@ -44,6 +44,7 @@ export async function searchPlacesExternal(
 
       const res = await fetch(url.toString(), {
         headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(12_000),
         next: { revalidate: 300 },
       });
 
@@ -82,6 +83,7 @@ export async function searchPlacesExternal(
       "User-Agent": "TripMeTravelPlanner/1.0 (https://tripme.app)",
       Accept: "application/json",
     },
+    signal: AbortSignal.timeout(12_000),
     next: { revalidate: 300 },
   });
 

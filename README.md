@@ -83,4 +83,13 @@ npm run build
 - `src/app/api/` — REST API handlers with Zod validation and session/role authorization
 - `src/lib/ai/` — Modular LLM providers, 7 specialized travel tools, prompts, and orchestrator
 - `src/lib/maps/` — Geocoding (`OpenRouteService` / `Nominatim`) and driving route calculation (`OpenRouteService` / `OSRM`)
-- `prisma/` — `schema.prisma` and `rls.sql`
+- `prisma/` — `schema.prisma`, `migrations/`, and `rls.sql`
+- `docs/` — Architecture, API, database, and deployment documentation
+
+---
+
+## Documentation
+
+- [Frontend-to-Backend Integration Map](docs/INTEGRATION.md)
+- [REST API Reference](docs/API.md)
+- [Database, Security & Deployment Guide](docs/DATABASE_AND_DEPLOYMENT.md)

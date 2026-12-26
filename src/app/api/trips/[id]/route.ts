@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireApiUser, requireTripAccess } from "@/lib/auth/session";
 import { updateTripSchema } from "@/lib/validators/trip";
@@ -103,7 +104,7 @@ export async function PATCH(
       );
     }
 
-    const { destinationOrder, ...tripFields } = parsed.data;
+    const { destinationOrder, preferences, ...tripFields } = parsed.data;
 
     if (
       tripFields.startDate &&
@@ -128,7 +129,17 @@ export async function PATCH(
 
       return tx.trip.update({
         where: { id },
-        data: tripFields,
+        data: {
+          ...tripFields,
+          ...(preferences !== undefined
+            ? {
+                preferences:
+                  preferences === null
+                    ? Prisma.JsonNull
+                    : (preferences as Prisma.InputJsonValue),
+              }
+            : {}),
+        },
       });
     });
 

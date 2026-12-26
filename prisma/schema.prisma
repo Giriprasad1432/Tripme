@@ -44,8 +44,6 @@ model User {
   savedPlaces     SavedPlace[]
   aiConversations AIConversation[]
   sentInvitations TripInvitation[] @relation("TripInviter")
-
-  @@index([email])
 }
 
 model Trip {
@@ -62,6 +60,7 @@ model Trip {
   transportMode    String   @default("car")
   description      String?  @db.Text
   coverImage       String?
+  preferences      Json?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -142,6 +141,7 @@ model Activity {
   destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
 
   @@index([dayId])
+  @@index([dayId, orderIndex])
   @@index([destinationId])
 }
 
@@ -159,6 +159,7 @@ model Expense {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([tripId])
+  @@index([tripId, spentAt])
   @@index([userId])
   @@index([category])
 }
@@ -195,6 +196,7 @@ model AIConversation {
   messages AIMessage[]
 
   @@index([userId])
+  @@index([userId, updatedAt])
   @@index([tripId])
 }
 
@@ -209,6 +211,7 @@ model AIMessage {
   conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId])
+  @@index([conversationId, createdAt])
 }
 
 model TripInvitation {
@@ -226,5 +229,7 @@ model TripInvitation {
   inviter User? @relation("TripInviter", fields: [inviterId], references: [id], onDelete: SetNull)
 
   @@index([tripId])
+  @@index([tripId, status])
   @@index([email])
+  @@index([email, status])
 }

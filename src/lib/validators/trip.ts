@@ -12,6 +12,15 @@ export const createTripSchema = z.object({
   transportMode: z.string().min(2).max(40).default("car"),
   description: z.string().max(2000).optional().nullable(),
   coverImage: z.string().optional().nullable(),
+  preferences: z
+    .object({
+      interests: z.array(z.string()).optional(),
+      accommodationStyle: z.string().max(120).optional(),
+      pace: z.enum(["relaxed", "balanced", "packed"]).optional(),
+      dietaryNotes: z.string().max(200).optional(),
+    })
+    .optional()
+    .nullable(),
   destinations: z
     .array(
       z.object({
@@ -63,6 +72,15 @@ export const updateTripSchema = z.object({
   transportMode: z.string().min(2).max(40).optional(),
   description: z.string().max(2000).optional().nullable(),
   coverImage: z.string().optional().nullable(),
+  preferences: z
+    .object({
+      interests: z.array(z.string()).optional(),
+      accommodationStyle: z.string().max(120).optional(),
+      pace: z.enum(["relaxed", "balanced", "packed"]).optional(),
+      dietaryNotes: z.string().max(200).optional(),
+    })
+    .optional()
+    .nullable(),
   destinationOrder: z
     .array(
       z.object({
@@ -112,4 +130,9 @@ export const createDestinationSchema = z.object({
   category: z.string().default("attraction"),
   orderIndex: z.number().int().min(0).optional(),
   notes: z.string().max(1000).optional().nullable(),
+});
+
+export const reorderActivitiesSchema = z.object({
+  dayId: z.string().min(1),
+  orderedActivityIds: z.array(z.string().min(1)).min(1).max(100),
 });

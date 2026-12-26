@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,12 +48,32 @@ export function DestinationExplorer({
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("all");
   const [budgetFilter, setBudgetFilter] = useState<string>("all");
-  const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
+  const [savedIds, setSavedIds] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [selectedDest, setSelectedDest] = useState<ExploreDestination | null>(
     () => EXPLORE_DESTINATIONS.find((d) => d.id === initialHighlight) ?? null
   );
+
+  useEffect(() => {
+    fetch("/api/destinations")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data?.destinations) return;
+        const map: Record<string, string> = {};
+        for (const d of data.destinations as Array<{
+          id: string;
+          isSaved?: boolean;
+          savedId?: string | null;
+        }>) {
+          if (d.isSaved && d.savedId) {
+            map[d.id] = d.savedId;
+          }
+        }
+        setSavedIds(map);
+      })
+      .catch(() => {});
+  }, []);
 
   const filtered = useMemo(() => {
     return EXPLORE_DESTINATIONS.filter((dest) => {
@@ -84,7 +104,30 @@ export function DestinationExplorer({
   async function handleSaveDestination(dest: ExploreDestination) {
     setSavingId(dest.id);
     setStatusMessage(null);
+    const existingSavedId = savedIds[dest.id];
     try {
+      if (existingSavedId) {
+        const res = await fetch(`/api/saved/${existingSavedId}`, {
+          method: "DELETE",
+        });
+        if (res.status === 401) {
+          router.push(`/login?next=/explore`);
+          return;
+        }
+        if (res.ok) {
+          setSavedIds((prev) => {
+            const next = { ...prev };
+            delete next[dest.id];
+            return next;
+          });
+          setStatusMessage(`Removed "${dest.name}" from Saved Places.`);
+        } else {
+          const data = await res.json().catch(() => ({}));
+          setStatusMessage(data.error || "Could not remove saved place.");
+        }
+        return;
+      }
+
       const res = await fetch("/api/saved", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -104,7 +147,8 @@ export function DestinationExplorer({
         return;
       }
       if (res.ok) {
-        setSavedIds((prev) => ({ ...prev, [dest.id]: true }));
+        const data = await res.json();
+        setSavedIds((prev) => ({ ...prev, [dest.id]: data.place?.id || "saved" }));
         setStatusMessage(`Saved "${dest.name}" to your Saved Places.`);
       } else {
         const data = await res.json().catch(() => ({}));

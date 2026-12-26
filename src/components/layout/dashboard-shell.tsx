@@ -55,6 +55,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     router.push("/login");
     router.refresh();
   }

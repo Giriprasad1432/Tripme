@@ -448,6 +448,39 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
     },
   });
 
+  const reorderActivitiesMutation = useMutation({
+    mutationFn: async ({
+      dayId,
+      orderedActivityIds,
+    }: {
+      dayId: string;
+      orderedActivityIds: string[];
+    }) => {
+      const res = await fetch(`/api/trips/${tripId}/activities/reorder`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dayId, orderedActivityIds }),
+      });
+      if (!res.ok) throw new Error("Failed to reorder activities");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+    },
+  });
+
+  function moveActivity(day: DayView, index: number, direction: -1 | 1) {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= day.activities.length) return;
+    const copy = [...day.activities];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(nextIndex, 0, moved);
+    reorderActivitiesMutation.mutate({
+      dayId: day.id,
+      orderedActivityIds: copy.map((a) => a.id),
+    });
+  }
+
   const updateTripMetaMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch(`/api/trips/${tripId}`, {
@@ -863,7 +896,7 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
                         </div>
                       ) : (
                         <div className="space-y-2">
-                          {currentDay.activities.map((act) => (
+                          {currentDay.activities.map((act, actIdx) => (
                             <div
                               key={act.id}
                               className="rounded-xl border border-forest/10 bg-cream-50 p-3 text-xs"
@@ -897,6 +930,24 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
                                   </span>
                                   {canEdit && (
                                     <div className="flex gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => moveActivity(currentDay, actIdx, -1)}
+                                        disabled={actIdx === 0}
+                                        aria-label="Move activity up"
+                                        className="rounded p-1 text-ink-subtle hover:bg-white hover:text-forest disabled:opacity-30"
+                                      >
+                                        <ArrowUp className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => moveActivity(currentDay, actIdx, 1)}
+                                        disabled={actIdx === currentDay.activities.length - 1}
+                                        aria-label="Move activity down"
+                                        className="rounded p-1 text-ink-subtle hover:bg-white hover:text-forest disabled:opacity-30"
+                                      >
+                                        <ArrowDown className="h-3 w-3" />
+                                      </button>
                                       <button
                                         type="button"
                                         onClick={() => {
